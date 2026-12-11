@@ -75,6 +75,53 @@ def test_pep621_dependency_groups(tmp_path):
     assert handler.satisfies("ruff", "0.17.6") is Satisfaction.BELOW
 
 
+def test_pep621_uv_git_tag(tmp_path):
+    # Regression: a bare name pinned by a git tag in [tool.uv.sources] read as
+    # "removed", so its PR was neither applied nor closed.
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        '[project]\nname = "x"\n'
+        'dependencies = ["files-lib", "other-lib", "httpx>=0.27.0"]\n'
+        '[tool.uv.sources]\n'
+        'files-lib = { git = "https://example.org/files-lib", tag = "1.4.1" }\n'
+        'other-lib = { git = "https://example.org/other-lib", tag = "v2.0.0" }\n'
+    )
+    handler = PyProjectPep621Handler(path)
+
+    assert handler.satisfies("files-lib", "1.4.1") is Satisfaction.SATISFIED
+    assert handler.satisfies("files-lib", "1.5.0") is Satisfaction.BELOW
+
+    assert handler.update_dep("files-lib", "1.5.0") is True
+    assert 'files-lib", tag = "1.5.0" }' in path.read_text()
+    assert handler.satisfies("files-lib", "1.5.0") is Satisfaction.SATISFIED
+    # the "v" prefix of a tag stays
+    assert handler.update_dep("other-lib", "2.1.0") is True
+    assert 'tag = "v2.1.0"' in path.read_text()
+    assert 'httpx>=0.27.0' in path.read_text()
+
+
+def test_pep621_bare_name_is_not_removed(tmp_path):
+    # A bare name with no pin is declared; the manifest cannot prove the bump.
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nname = "x"\ndependencies = ["requests"]\n')
+    handler = PyProjectPep621Handler(path)
+
+    assert handler.satisfies("requests", "2.0.0") is Satisfaction.BELOW
+    assert handler.satisfies("missing", "2.0.0") is Satisfaction.NOT_DECLARED
+
+
+def test_pep621_list_of_sources_reads_as_unpinned(tmp_path):
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        '[project]\nname = "x"\ndependencies = ["files-lib"]\n'
+        '[tool.uv.sources]\n'
+        'files-lib = [{ git = "https://example.org/files-lib", tag = "1.4.1" }]\n'
+    )
+    handler = PyProjectPep621Handler(path)
+
+    assert handler.satisfies("files-lib", "1.4.1") is Satisfaction.BELOW
+
+
 def test_poetry(tmp_path):
     path = tmp_path / "pyproject.toml"
     path.write_text(

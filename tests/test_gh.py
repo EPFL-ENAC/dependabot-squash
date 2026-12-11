@@ -36,7 +36,8 @@ def test_close_issues_gh_command(monkeypatch):
     monkeypatch.setattr(gh.subprocess, "run", fake_run)
     gh.close(42)
 
-    assert captured["args"] == ["gh", "pr", "close", "42"]
+    # Regression: a closed PR left its dependabot/* branch on the remote.
+    assert captured["args"] == ["gh", "pr", "close", "42", "--delete-branch"]
 
 
 def test_comment_issues_gh_command(monkeypatch):

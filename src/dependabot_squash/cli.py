@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import actions, lockfiles
+from . import actions, locked, lockfiles
 from . import dependabot_pr as gh
 from .dependabot_pr import Dep, PullRequest
 from .discovery import Target, load_targets
@@ -62,7 +62,8 @@ def _apply_updates(
     seen: set[tuple[str, str]] = set()
     for deps in pr_deps.values():
         for dep in deps:
-            if (dep.name, dep.version) in seen:
+            # An indirect dep is in no manifest; _classify reads it from the lockfile.
+            if not dep.direct or (dep.name, dep.version) in seen:
                 continue
             seen.add((dep.name, dep.version))
             if dry_run:
@@ -127,10 +128,31 @@ def _best_state(dep: Dep, handlers: list[tuple[Target, ManifestHandler]]) -> Sat
     return Satisfaction.BELOW if found else Satisfaction.NOT_DECLARED
 
 
+def _missing(
+    dep: Dep,
+    pr: PullRequest,
+    handlers: list[tuple[Target, ManifestHandler]],
+    repo_root: Path,
+    close_removed: bool,
+) -> str | None:
+    """What the working tree still lacks for ``dep``, or None when it has the bump."""
+    if not dep.direct:
+        if locked.holds(dep, pr.head_ref, repo_root):
+            return None
+        return f"{dep.name}@{dep.version} (indirect, not in the lockfile)"
+    state = _best_state(dep, handlers)
+    if state is Satisfaction.BELOW:
+        return f"{dep.name}@{dep.version}"
+    if state is Satisfaction.NOT_DECLARED and not close_removed:
+        return f"{dep.name} (removed)"
+    return None
+
+
 def _classify(
     prs: list[PullRequest],
     pr_deps: dict[int, list[Dep]],
     handlers: list[tuple[Target, ManifestHandler]],
+    repo_root: Path,
     close_removed: bool,
 ) -> tuple[list[tuple[int, str]], list[str]]:
     closable: list[tuple[int, str]] = []
@@ -140,16 +162,8 @@ def _classify(
         if not deps:
             hold.append(f"#{pr.number} — no parsable dependency block")
             continue
-        missing: list[str] = []
-        for dep in deps:
-            state = _best_state(dep, handlers)
-            if state is Satisfaction.SATISFIED:
-                continue
-            if state is Satisfaction.NOT_DECLARED:
-                if not close_removed:
-                    missing.append(f"{dep.name} (removed)")
-            else:
-                missing.append(f"{dep.name}@{dep.version}")
+        lacks = [_missing(dep, pr, handlers, repo_root, close_removed) for dep in deps]
+        missing = [line for line in lacks if line]
         if missing:
             hold.append(f"#{pr.number} — still needs: {', '.join(missing)}")
         else:
@@ -237,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
             print("fix the lockfile(s) by hand, then rerun with --skip-install to close the PRs.")
             return 1
 
-    closable, hold = _classify(dep_prs, pr_deps, handlers, args.close_removed)
+    closable, hold = _classify(dep_prs, pr_deps, handlers, repo_root, args.close_removed)
     action_closable, action_hold = _classify_actions(action_prs, action_diffs, repo_root)
     closable += action_closable
     hold += action_hold

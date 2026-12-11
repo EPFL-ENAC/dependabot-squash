@@ -53,8 +53,12 @@ def test_multiple():
     ]
 
 
-def test_transitive_only_filtered():
-    assert parse_updated_dependencies(TRANSITIVE_ONLY) == []
+def test_transitive_only_kept_as_indirect():
+    # Regression: an indirect-only PR parsed to nothing and stayed open as
+    # "no parsable dependency block", even with the bump already in the lockfile.
+    deps = parse_updated_dependencies(TRANSITIVE_ONLY)
+    assert deps == [Dep("left-pad", "1.3.0", "indirect")]
+    assert deps[0].direct is False
 
 
 def test_no_block():

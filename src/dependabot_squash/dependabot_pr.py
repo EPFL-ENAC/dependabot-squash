@@ -58,7 +58,9 @@ def comment(number: int, body: str) -> None:
 
 
 def close(number: int) -> None:
-    _gh(["pr", "close", str(number)])
+    # Dependabot removes a branch only for a PR it closes itself; without the
+    # flag every consolidated PR leaves its branch on the remote.
+    _gh(["pr", "close", str(number), "--delete-branch"])
 
 
 def _value(line: str) -> str:

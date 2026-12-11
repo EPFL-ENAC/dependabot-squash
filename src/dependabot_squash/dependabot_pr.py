@@ -18,6 +18,10 @@ class Dep:
     version: str
     type: str
 
+    @property
+    def direct(self) -> bool:
+        return self.type.startswith("direct:")
+
 
 @dataclass
 class PullRequest:
@@ -68,14 +72,14 @@ def _value(line: str) -> str:
 
 
 def parse_updated_dependencies(body: str) -> list[Dep]:
-    """Parse the ``updated-dependencies:`` YAML trailer, keeping direct deps only."""
+    """Parse the ``updated-dependencies:`` YAML trailer, direct and indirect deps."""
     deps: list[Dep] = []
     in_block = False
     name = version = dtype = ""
 
     def flush() -> None:
         nonlocal name, version, dtype
-        if name and version and dtype.startswith("direct:"):
+        if name and version and dtype:
             deps.append(Dep(name, version, dtype))
         name = version = dtype = ""
 

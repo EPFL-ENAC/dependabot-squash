@@ -161,6 +161,8 @@ trailer parser lives here and is unit-tested against fixture commit bodies.
 - `gh` not installed / not authenticated → clear message, exit non-zero.
 - No open Dependabot PRs → informational message, exit 0.
 - A PR with no parsable `updated-dependencies:` block → held back, not closed.
+- An indirect dependency → decided from the lockfiles the PR changes: closed when
+  the working-tree lockfile reaches the target and holds no older copy than the PR.
 - Package manager missing during regen → warning; manifests stay edited so the
   user can lock manually.
 - Surface failures explicitly; never silently swallow a bump that didn't apply

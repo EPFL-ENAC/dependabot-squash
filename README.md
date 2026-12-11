@@ -61,7 +61,7 @@ dependabot-squash --dry-run  # show what would change, touch nothing
 | `--close-removed` | Also close PRs whose package is no longer in any manifest. |
 
 The tool deletes the branch of each PR it closes. A PR that bumps only indirect
-dependencies is closed when the lockfile already has the bump; the tool does not
+dependencies is closed when the lockfile already has the bump. The tool does not
 apply such a bump itself. A uv git dependency is bumped by its `tag` in
 `[tool.uv.sources]`.
 

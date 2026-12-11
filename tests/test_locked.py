@@ -31,6 +31,8 @@ def test_covers():
     # an old nested copy is fine when the PR keeps it too, not when the PR bumped it
     assert locked.covers(["6.0.5", "7.1.2"], ["6.0.5", "7.1.2"], "7.1.2")
     assert not locked.covers(["6.0.5", "7.1.2"], ["7.1.2"], "7.1.2")
+    # a copy between the PR's versions is one the PR bumped
+    assert not locked.covers(["1.0", "2.4", "3.0"], ["1.0", "2.5"], "2.5")
 
 
 def _git(repo, *args):

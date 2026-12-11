@@ -110,6 +110,18 @@ def test_pep621_bare_name_is_not_removed(tmp_path):
     assert handler.satisfies("missing", "2.0.0") is Satisfaction.NOT_DECLARED
 
 
+def test_pep621_list_of_sources_reads_as_unpinned(tmp_path):
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        '[project]\nname = "x"\ndependencies = ["files-lib"]\n'
+        '[tool.uv.sources]\n'
+        'files-lib = [{ git = "https://example.org/files-lib", tag = "1.4.1" }]\n'
+    )
+    handler = PyProjectPep621Handler(path)
+
+    assert handler.satisfies("files-lib", "1.4.1") is Satisfaction.BELOW
+
+
 def test_poetry(tmp_path):
     path = tmp_path / "pyproject.toml"
     path.write_text(

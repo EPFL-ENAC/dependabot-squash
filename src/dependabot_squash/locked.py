@@ -36,12 +36,11 @@ def versions(lock_name: str, text: str, pkg: str) -> list[str]:
 
 
 def covers(have: list[str], wanted: list[str], target: str) -> bool:
-    """True when ``have`` reaches ``target`` and holds no older copy than the PR does."""
-    if not have:
-        return False
+    """True when ``have`` reaches ``target`` and each older copy is one the PR keeps."""
+    goal = version_tuple(target)
+    kept = {version_tuple(v) for v in wanted}
     have_t = [version_tuple(v) for v in have]
-    oldest_wanted = min(version_tuple(v) for v in wanted)
-    return max(have_t) >= version_tuple(target) and min(have_t) >= oldest_wanted
+    return any(v >= goal for v in have_t) and all(v >= goal or v in kept for v in have_t)
 
 
 def _pr_lockfiles(ref: str) -> list[str]:

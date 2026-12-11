@@ -28,7 +28,8 @@ def _collect(data: dict) -> list[str]:
 def _source_tag(data: dict, pkg: str) -> str | None:
     sources = data.get("tool", {}).get("uv", {}).get("sources", {})
     for name, source in sources.items():
-        if name.lower() == pkg.lower():
+        # uv also allows a list of marker-specific sources; those are not handled.
+        if name.lower() == pkg.lower() and isinstance(source, dict):
             return source.get("tag")
     return None
 

@@ -31,9 +31,30 @@ def _repo_with_pr(tmp_path: Path) -> tuple[Path, Path, PullRequest]:
     return tmp_path, wf, PullRequest(3353, "bump setup-uv", REF)
 
 
-def test_is_actions_pr():
-    assert actions.is_actions_pr(PullRequest(1, "t", REF))
-    assert not actions.is_actions_pr(PullRequest(2, "t", "dependabot/uv/backend/dev/ruff-0.17.6"))
+def test_is_diff_pr():
+    def is_diff(ref: str) -> bool:
+        return actions.is_diff_pr(PullRequest(1, "t", ref))
+
+    assert is_diff(REF)
+    assert is_diff("dependabot/docker/frontend/dev/node-26.14.0-alpine")
+    assert is_diff("dependabot-docker_compose-dev-postgres-18")
+    assert not is_diff("dependabot/uv/backend/dev/ruff-0.17.6")
+    # A package named after an ecosystem stays a manifest bump.
+    assert not is_diff("dependabot/npm_and_yarn/frontend/docker-modem-5.0.7")
+
+
+def test_apply_after_a_bump_of_the_line_above(tmp_path, monkeypatch):
+    # Regression: an earlier PR bumped the line above, so the context of this
+    # diff no longer matched and the PR stayed open.
+    repo, wf, pr = _repo_with_pr(tmp_path)
+    monkeypatch.chdir(repo)
+    diff = actions.pr_diff(pr)
+    wf.write_text(wf.read_text().replace("    steps:\n", "    steps: # edited\n"))
+
+    assert not actions.is_applied(diff, repo)
+    assert actions.apply(diff, repo)
+    assert NEW in wf.read_text() and "# edited" in wf.read_text()
+    assert actions.is_applied(diff, repo)
 
 
 def test_apply_pr_diff(tmp_path, monkeypatch):

@@ -203,7 +203,8 @@ def _close_and_write_msg(closable: list[tuple[int, str]], repo_root: Path) -> No
     ]
     msg_file.write_text("\n".join(lines) + "\n")
     print(f"\nCommit message draft: {msg_file}")
-    print(f"\nNext steps:\n  git add -A\n  git commit -F {msg_file}")
+    # -u and not -A: untracked files in the tree are not part of the bumps.
+    print(f"\nNext steps:\n  git add -u\n  git commit -F {msg_file}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,8 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         print("No open dependabot PRs. Nothing to consolidate.")
         return 0
 
-    action_prs = [pr for pr in prs if actions.is_actions_pr(pr)]
-    dep_prs = [pr for pr in prs if not actions.is_actions_pr(pr)]
+    action_prs = [pr for pr in prs if actions.is_diff_pr(pr)]
+    dep_prs = [pr for pr in prs if not actions.is_diff_pr(pr)]
     pr_deps = _gather_pr_deps(dep_prs)
     action_diffs = {pr.number: actions.pr_diff(pr) for pr in action_prs}
     handlers = [(t, h) for t in targets for h in t.handlers]
@@ -235,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     updated, skipped, touched = _apply_updates(pr_deps, handlers, args.dry_run)
     applied = _apply_actions(action_prs, action_diffs, repo_root, args.dry_run)
     print(f"\nManifest changes: {updated} updated, {skipped} skipped, "
-          f"{applied} workflow diff(s) applied")
+          f"{applied} PR diff(s) applied")
 
     if args.dry_run:
         print("\n=== DRY RUN — exiting before installs and PR closures ===")

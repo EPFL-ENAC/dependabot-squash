@@ -40,9 +40,13 @@ class Entry:
 
 
 def _files(repo_root: Path) -> list[Path]:
-    """Tracked files of the repository, or all its files when git has none."""
+    """Files that git tracks or does not ignore, or all the files outside git.
+
+    A new Dockerfile counts before its first commit.
+    """
     result = subprocess.run(
-        ["git", "-C", str(repo_root), "ls-files", "-z"], capture_output=True, text=True
+        ["git", "-C", str(repo_root), "ls-files", "-co", "--exclude-standard", "-z"],
+        capture_output=True, text=True,
     )
     if result.returncode == 0 and result.stdout:
         return [Path(name) for name in result.stdout.split("\0") if name]

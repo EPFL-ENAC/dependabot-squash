@@ -20,9 +20,11 @@ directories to touch — no extra configuration.
 
 Supported ecosystems: **npm**, **uv**, **Poetry**, and **pip** (`requirements*.txt`).
 
-GitHub Actions PRs (**github-actions**) are applied from the PR's own diff,
-because Dependabot pins actions by commit SHA. If a diff no longer applies, the
-tool changes nothing and leaves that PR open. Major action bumps are applied as
+GitHub Actions and Docker image PRs (**github-actions**, **docker**,
+**docker-compose**) are applied from the PR's own diff, because Dependabot pins
+an action by commit SHA and an image by digest. Two PRs that change neighbouring
+lines both apply. If the lines that a diff replaces changed, the tool changes
+nothing and leaves that PR open. Major action bumps are applied as
 Dependabot wrote them.
 
 > **Tradeoff:** PRs are closed *before* your consolidation commit merges. If you
@@ -68,7 +70,7 @@ apply such a bump itself. A uv git dependency is bumped by its `tag` in
 After it finishes:
 
 ```bash
-git add -A
+git add -u
 git commit -F .git/DEPENDABOT_SQUASH_MSG
 ```
 

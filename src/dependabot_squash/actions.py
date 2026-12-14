@@ -1,20 +1,26 @@
-"""GitHub Actions bumps, applied from the PR's own diff.
+"""GitHub Actions and Docker image bumps, applied from the PR's own diff.
 
-Dependabot pins actions by commit SHA. The trailer gives only a version, so the
-new pin cannot be rebuilt from it: the PR diff already holds it.
+Dependabot pins an action by commit SHA and an image by digest. The trailer
+gives only a version, so the new pin cannot be rebuilt from it: the PR diff
+already holds it.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
 from .dependabot_pr import PullRequest
 
+# Matches any branch-name separator Dependabot is configured with. "docker" also
+# covers docker_compose, whose bumps are image tags too.
+_DIFF_ECOSYSTEM = re.compile(r"^dependabot[/_-](github_actions|docker)[/_-]")
 
-def is_actions_pr(pr: PullRequest) -> bool:
-    # Matches any branch-name separator Dependabot is configured with.
-    return "github_actions" in pr.head_ref
+
+def is_diff_pr(pr: PullRequest) -> bool:
+    """True for a PR whose bump is in no package manifest, so its diff is applied."""
+    return bool(_DIFF_ECOSYSTEM.match(pr.head_ref))
 
 
 def pr_diff(pr: PullRequest) -> str:
@@ -26,8 +32,11 @@ def pr_diff(pr: PullRequest) -> str:
 
 
 def _git_apply(diff: str, repo_root: Path, *flags: str) -> bool:
+    # -C0: git tries the full context first, then less. Two PRs that bump
+    # neighbouring lines each hold the other's old line as context. The removed
+    # lines must still match, so a real conflict still fails.
     proc = subprocess.run(
-        ["git", "apply", *flags], input=diff, cwd=repo_root, capture_output=True, text=True
+        ["git", "apply", "-C0", *flags], input=diff, cwd=repo_root, capture_output=True, text=True
     )
     return proc.returncode == 0
 

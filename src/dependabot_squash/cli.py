@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import actions, locked, lockfiles
+from . import actions, locked, lockfiles, scaffold
 from . import dependabot_pr as gh
 from .dependabot_pr import Dep, PullRequest
 from .discovery import Target, load_targets
@@ -24,6 +24,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="dependabot-squash",
         description="Consolidate open Dependabot PRs into a single local commit.",
+        epilog="Run `dependabot-squash init` to write a first .github/dependabot.yml.",
     )
     p.add_argument("--dry-run", action="store_true",
                    help="Show what would change; make no edits, installs, or PR closures.")
@@ -207,8 +208,62 @@ def _close_and_write_msg(closable: list[tuple[int, str]], repo_root: Path) -> No
     print(f"\nNext steps:\n  git add -u\n  git commit -F {msg_file}")
 
 
+def _parse_init_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        prog="dependabot-squash init",
+        description="Write a first .github/dependabot.yml from the files of the repository.",
+    )
+    p.add_argument("--dry-run", action="store_true",
+                   help="Show the file; write nothing.")
+    p.add_argument("--yes", "-y", action="store_true",
+                   help="Write the file without a question.")
+    p.add_argument("--target-branch", metavar="BRANCH",
+                   help="Branch that gets the pull requests. Default: dev if the remote "
+                        "has it, else the default branch.")
+    return p.parse_args(argv)
+
+
+def _init(repo_root: Path, *, dry_run: bool, yes: bool, branch: str | None = None) -> int:
+    """Propose a dependabot.yml, write it on a yes, and say what to do next."""
+    text = scaffold.propose(repo_root, branch)
+    if text is None:
+        print("Found nothing that Dependabot can update in this repository.")
+        return 1
+    path = repo_root / scaffold.CONFIG_PATH
+    print(f"Proposed {scaffold.CONFIG_PATH}:\n")
+    print(text)
+    if dry_run:
+        print("Dry run: wrote nothing.")
+        return 0
+    if not yes:
+        if not sys.stdin.isatty():
+            print("Run `dependabot-squash init --yes` to write it.")
+            return 1
+        if input(f"Write {scaffold.CONFIG_PATH}? [y/N] ").strip().lower() not in {"y", "yes"}:
+            print("Wrote nothing.")
+            return 1
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text)
+    print(f"✓ wrote {path}\n")
+    print(scaffold.next_steps(repo_root))
+    return 0
+
+
+def _main_init(argv: list[str]) -> int:
+    args = _parse_init_args(argv)
+    repo_root = _repo_root()
+    for name in ("dependabot.yml", "dependabot.yaml"):
+        if (repo_root / ".github" / name).is_file():
+            print(f".github/{name} exists already. Nothing to do.")
+            return 0
+    return _init(repo_root, dry_run=args.dry_run, yes=args.yes, branch=args.target_branch)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = _parse_args(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["init"]:
+        return _main_init(argv[1:])
+    args = _parse_args(argv)
 
     if not shutil.which("gh"):
         sys.exit("gh CLI is required.")
@@ -216,7 +271,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         targets = load_targets(repo_root)
     except FileNotFoundError as exc:
-        sys.exit(str(exc))
+        # Without the file Dependabot opened no pull request: there is nothing to squash yet.
+        print(f"{exc}\n")
+        return _init(repo_root, dry_run=args.dry_run, yes=False)
 
     print("Refreshing remote refs...")
     subprocess.run(["git", "fetch", "--all", "--prune"], capture_output=True)

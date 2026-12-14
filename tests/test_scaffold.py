@@ -1,3 +1,5 @@
+import subprocess
+
 import yaml
 
 from dependabot_squash import cli, scaffold
@@ -91,3 +93,15 @@ def test_bare_command_proposes_the_file_and_stops(tmp_path, monkeypatch, capsys)
     out = capsys.readouterr().out
     assert "No .github/dependabot.yml found" in out and 'package-ecosystem: "uv"' in out
     assert not (repo / scaffold.CONFIG_PATH).exists()
+
+
+def test_a_file_counts_before_its_first_commit(tmp_path):
+    repo = _repo(tmp_path)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "frontend/package.json"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+    (repo / ".gitignore").write_text("svc/\n")
+    entries = {e.ecosystem: e.directories for e in scaffold.detect(repo)}
+    assert entries["docker"] == ("/backend", "/frontend")
+    assert entries["pip"] == ("/tools",)

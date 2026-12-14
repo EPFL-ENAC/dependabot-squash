@@ -76,17 +76,34 @@ git commit -F .git/DEPENDABOT_SQUASH_MSG
 
 ## Configuring Dependabot
 
-`dependabot-squash` is driven entirely by your `.github/dependabot.yml`. Below is a
-recommended starting point (one `updates` entry per ecosystem + directory). The
-`cooldown` block is supply-chain defense-in-depth: newly published versions are
-quarantined before Dependabot opens a PR, so most malicious releases (compromised
-maintainer tokens, typosquats, worm republishes) get flagged or yanked within days
-before they reach you. The tradeoff is that legitimate releases lag a few days.
+`dependabot-squash` is driven entirely by your `.github/dependabot.yml`. If the
+repo has none, `init` writes one from the files it finds:
+
+```bash
+dependabot-squash init --dry-run  # show the file, write nothing
+dependabot-squash init            # show the file, ask, then write it
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--dry-run` | Show the file; write nothing. |
+| `--yes`, `-y` | Write the file without a question. |
+| `--target-branch BRANCH` | Branch that gets the PRs. Default: `dev` if the remote has it, else the default branch. |
+
+`init` adds one entry per ecosystem: `github-actions` for the workflows, `uv`,
+`pip` and `npm` for each directory with a manifest, `docker` for each
+`Dockerfile` and `docker-compose` for each Compose file. A bare
+`dependabot-squash` in a repo without the file proposes the same file.
+
+> **Note:** Dependabot reads the file on the default branch only. Merge the file
+> there, wait for Dependabot to open its PRs, then run `dependabot-squash`.
+
+This is an entry that `init` writes:
 
 ```yaml
 version: 2
 updates:
-  - package-ecosystem: "uv" # or "pip" for Poetry / requirements.txt
+  - package-ecosystem: "uv" # "pip" for Poetry / requirements.txt
     directory: "/backend"
     schedule:
       interval: "daily"
@@ -102,27 +119,19 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: "npm"
-    directory: "/frontend"
-    schedule:
-      interval: "daily"
-    target-branch: "dev"
-    cooldown:
-      default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 3
-    open-pull-requests-limit: 10
-    labels:
-      - "dependencies"
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
 ```
 
-Add one entry per manifest directory (e.g. `/`, `/frontend`, `/docs`). The
-`directory` values are exactly what `dependabot-squash` walks.
+The `cooldown` block is supply-chain defense-in-depth: newly published versions
+are quarantined before Dependabot opens a PR, so most malicious releases
+(compromised maintainer tokens, typosquats, worm republishes) get flagged or
+yanked within days before they reach you. The tradeoff is that legitimate
+releases lag a few days. Dependabot accepts the `semver-*-days` keys for package
+managers only, so the `github-actions`, `docker` and `docker-compose` entries get
+`default-days` alone.
+
+The `ignore` block stops PRs for major versions. `init` leaves it out for
+`github-actions`, because a workflow pinned at a major version gets no fix
+without a major update.
 
 ## How specifiers are handled
 
